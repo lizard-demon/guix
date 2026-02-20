@@ -1,57 +1,36 @@
 # ~/.direnvrc content managed by Guix Home
 
-# 1. expose [func_name]
-# Exports a shell function as a standalone executable in .direnv/bin
-expose() {
-    local n="$1" b="$PWD/.direnv/bin" t="$b/$1"
-    mkdir -p "$b"; PATH_add "$b"
-    # Note: 'declare' is required to read function source (Bash extension common in direnv)
-    [ "$(type -t "$n")" = "function" ] && \
-    printf "#!/usr/bin/env bash\n%s\n%s \"\$@\"" "$(declare -f "$n")" "$n" > "$t" && \
-    chmod +x "$t"
-}
+use_guix() {
+    local fhs=0 b="$PWD/.direnv/bin" p="" w="" a=() r=()
+    for i; do case "$i" in
+        --fhs) fhs=1 ;;
+        --clean) rm -rf "$b" ;;
+        --persistent) local d="${XDG_CACHE_HOME:-$HOME/.cache}/guix-roots/$(pwd | sha256sum | head -c10)"; mkdir -p "$d"; r=("--root=$d") ;;
+        --profile=*) p="${i#*=}" ;;
+        --wrap=*) w="${i#*=}" ;;
+        *) a+=("$i") ;;
+    esac; done
 
-# 2. setup [--persistent] [--fhs] [packages...]
-# Loads Guix environment. If --fhs is set, generates a 'fhs' command instead.
-setup() {
-    local fhs=0 root="" args=()
-    for i; do
-        case "$i" in
-            --fhs) fhs=1 ;;
-            --persistent)
-                local h="$(echo -n "$PWD" | sha256sum | cut -c1-10)"
-                local d="${XDG_CACHE_HOME:-$HOME/.cache}/guix-roots"
-                mkdir -p "$d"; root="--root=$d/$h" ;;
-            *) args+=("$i") ;;
-        esac
-    done
-
-    # Default to manifest.scm or guix.scm if no packages provided
-    if [ ${#args[@]} -eq 0 ]; then
-        [ -f manifest.scm ] && args=("-m" "manifest.scm")
-        [ -f guix.scm ]     && args=("-f" "guix.scm")
+    if [ -n "$w" ]; then
+        mkdir -p "$b"; PATH_add "$b"; IFS=, read -ra wa <<< "$w"
+        for f in "${wa[@]}"; do [ "$(type -t "$f")" = function ] && echo -e "#!/bin/bash\n$(declare -f "$f")\n$f \"\$@\"" > "$b/$f" && chmod +x "$b/$f"; done
+        return 0
+    elif [ -n "$p" ]; then
+        IFS=, read -ra pa <<< "$p"
+        for x in "${pa[@]}"; do source_env "$HOME/.guix-extra-profiles/$x/$x/etc/profile"; done
+        return 0
     fi
 
-    if [ "$fhs" -eq 1 ]; then
-        local b="$PWD/.direnv/bin"; mkdir -p "$b"; PATH_add "$b"
-        
-        # Base flags: Network, FHS, and preserve env vars
-        local flags="--container --network --emulate-fhs --preserve='^(DISPLAY|XAUTHORITY|DBUS_|PATH|TERM|COLORTERM)' --expose=/sys/dev --expose=/sys/devices --expose=/dev/dri"
-        
-        # Hardware/System integration
-        [ -n "$XAUTHORITY" ]   && flags="$flags --expose=$XAUTHORITY"
-        [ -d "/var/run/dbus" ] && flags="$flags --share=/var/run/dbus"
+    [ ${#a[@]} -eq 0 ] && { [ -f manifest.scm ] && a+=("-m" manifest.scm); [ -f guix.scm ] && a+=("-f" guix.scm); }
+    watch_file manifest.scm guix.scm
 
-        # CRITICAL: Expose host profiles so preserved PATH actually works
-        for p in "/run/current-system/profile" "$HOME/.guix-profile" "$HOME/.guix-home/profile"; do
-            [ -d "$p" ] && flags="$flags --expose=$p"
-        done
-        
-        # Write the FHS wrapper
-        printf "#!/usr/bin/env bash\nexec guix shell %s %s %s -- \"\$@\"\n" "$flags" "$root" "${args[*]}" > "$b/fhs"
-        chmod +x "$b/fhs"
+    if [ "$fhs" -eq 1 ]; then
+        mkdir -p "$b"; PATH_add "$b"
+        local f=("--container" "--network" "--emulate-fhs" "--preserve=^.*$" "--share=$HOME" "--share=/tmp" "${r[@]}")
+        for d in /sys/dev /sys/devices /dev/{dri,snd,shm,input} /var/run/dbus /run/dbus /tmp/.X11-unix "$XDG_RUNTIME_DIR"; do [ -e "$d" ] && f+=("--share=$d"); done
+        for e in "$XAUTHORITY" /etc/machine-id /run/current-system/profile "$HOME/.guix-"{profile,home/profile}; do [ -e "$e" ] && f+=("--expose=$e"); done
+        echo -e "#!/bin/bash\nexec guix shell ${f[*]@Q} ${a[*]@Q} -- \"\$@\"" > "$b/fhs"; chmod +x "$b/fhs"
     else
-        # Standard environment load
-        eval "$(guix shell --search-paths $root "${args[@]}")"
+        eval "$(guix shell --search-paths "${r[@]}" "${a[@]}")"
     fi
 }

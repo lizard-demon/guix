@@ -18,7 +18,7 @@
   (users (cons (user-account (name "lizard") (group "users") (supplementary-groups '("wheel" "netdev" "audio" "video" "docker"))) %base-user-accounts))
 
   ;; Note: Using standard "librewolf" since we rolled back channels
-  (packages (append (map specification->package '("librewolf" "flatpak")) %base-packages))
+  (packages (append %base-packages (map specification->package '("librewolf" "flatpak"))))
 
   (services
    (modify-services
@@ -40,3 +40,6 @@
   (file-systems (cons* (file-system (mount-point "/boot/efi") (device (uuid "1ABC-2AFD" 'fat32)) (type "vfat"))
                        (file-system (mount-point "/") (device (uuid "30f673b6-fbc1-4474-8a01-ec89a118ebf8" 'ext4)) (type "ext4"))
                        %base-file-systems)))
+
+
+
