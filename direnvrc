@@ -1,36 +1,103 @@
 # ~/.direnvrc content managed by Guix Home
 
 use_guix() {
-    local fhs=0 b="$PWD/.direnv/bin" p="" w="" a=() r=()
-    for i; do case "$i" in
-        --fhs) fhs=1 ;;
-        --clean) rm -rf "$b" ;;
-        --persistent) local d="${XDG_CACHE_HOME:-$HOME/.cache}/guix-roots/$(pwd | sha256sum | head -c10)"; mkdir -p "$d"; r=("--root=$d") ;;
-        --profile=*) p="${i#*=}" ;;
-        --wrap=*) w="${i#*=}" ;;
-        *) a+=("$i") ;;
-    esac; done
+    local bin_dir="$PWD/.direnv/bin"
+    local use_fhs=false profiles="" wrappers=""
+    local guix_args=() root_args=() active_profiles=()
 
-    if [ -n "$w" ]; then
-        mkdir -p "$b"; PATH_add "$b"; IFS=, read -ra wa <<< "$w"
-        for f in "${wa[@]}"; do [ "$(type -t "$f")" = function ] && echo -e "#!/bin/bash\n$(declare -f "$f")\n$f \"\$@\"" > "$b/$f" && chmod +x "$b/$f"; done
-        return 0
-    elif [ -n "$p" ]; then
-        IFS=, read -ra pa <<< "$p"
-        for x in "${pa[@]}"; do source_env "$HOME/.guix-extra-profiles/$x/$x/etc/profile"; done
+    # Parse arguments
+    for arg; do
+        case "$arg" in
+            --fhs) use_fhs=true ;;
+            --clean) rm -rf "$bin_dir" ;;
+            --persistent)
+                local hash
+                hash="$(pwd | sha256sum | head -c10)"
+                local cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/guix-roots/$hash"
+                mkdir -p "$cache_dir"
+                root_args=("--root=$cache_dir")
+                ;;
+            --profile=*) profiles="${arg#*=}" ;;
+            --wrap=*) wrappers="${arg#*=}" ;;
+            *) guix_args+=("$arg") ;;
+        esac
+    done
+
+    # Handle function wrappers
+    if [[ -n "$wrappers" ]]; then
+        mkdir -p "$bin_dir"
+        PATH_add "$bin_dir"
+        
+        IFS=, read -ra funcs <<< "$wrappers"
+        for func in "${funcs[@]}"; do
+            if [[ "$(type -t "$func")" == "function" ]]; then
+                cat <<EOF > "$bin_dir/$func"
+#!/bin/bash
+$(declare -f "$func")
+$func "\$@"
+EOF
+                chmod +x "$bin_dir/$func"
+            fi
+        done
         return 0
     fi
 
-    [ ${#a[@]} -eq 0 ] && { [ -f manifest.scm ] && a+=("-m" manifest.scm); [ -f guix.scm ] && a+=("-f" guix.scm); }
+    # Source extra profiles and track their paths for exposure
+    if [[ -n "$profiles" ]]; then
+        IFS=, read -ra profs <<< "$profiles"
+        for prof in "${profs[@]}"; do
+            local prof_path="$HOME/.guix-extra-profiles/$prof/$prof"
+            source_env "$prof_path/etc/profile"
+            active_profiles+=("$prof_path")
+        done
+        # Intentionally not returning here so we can drop into FHS
+    fi
+
+    # Default to local manifest/guix.scm if no arguments/profiles provided
+    if [[ ${#guix_args[@]} -eq 0 && ${#active_profiles[@]} -eq 0 ]]; then
+        [[ -f manifest.scm ]] && guix_args+=("-m" "manifest.scm")
+        [[ -f guix.scm ]] && guix_args+=("-f" "guix.scm")
+    fi
     watch_file manifest.scm guix.scm
 
-    if [ "$fhs" -eq 1 ]; then
-        mkdir -p "$b"; PATH_add "$b"
-        local f=("--container" "--network" "--emulate-fhs" "--preserve=^.*$" "--share=$HOME" "--share=/tmp" "${r[@]}")
-        for d in /sys/dev /sys/devices /dev/{dri,snd,shm,input} /var/run/dbus /run/dbus /tmp/.X11-unix "$XDG_RUNTIME_DIR"; do [ -e "$d" ] && f+=("--share=$d"); done
-        for e in "$XAUTHORITY" /etc/machine-id /run/current-system/profile "$HOME/.guix-"{profile,home/profile}; do [ -e "$e" ] && f+=("--expose=$e"); done
-        echo -e "#!/bin/bash\nexec guix shell ${f[*]@Q} ${a[*]@Q} -- \"\$@\"" > "$b/fhs"; chmod +x "$b/fhs"
+    # FHS container environment vs standard Guix shell
+    if $use_fhs; then
+        mkdir -p "$bin_dir"
+        PATH_add "$bin_dir"
+
+        local fhs_args=(
+            "--container" "--network" "--emulate-fhs"
+            "--preserve=^.*$" "--share=$HOME" "--share=/tmp"
+            "${root_args[@]}"
+        )
+
+        local share_dirs=(
+            /sys/dev /sys/devices /dev/dri /dev/snd /dev/shm /dev/input
+            /var/run/dbus /run/dbus /tmp/.X11-unix "$XDG_RUNTIME_DIR"
+        )
+        for dir in "${share_dirs[@]}"; do
+            [[ -e "$dir" ]] && fhs_args+=("--share=$dir")
+        done
+
+        # Expose standard Guix paths AND our active profiles
+        local expose_dirs=(
+            "$XAUTHORITY" /etc/machine-id /run/current-system/profile
+            "$HOME/.guix-profile" "$HOME/.guix-home/profile"
+            "${active_profiles[@]}"
+        )
+        for dir in "${expose_dirs[@]}"; do
+            [[ -e "$dir" ]] && fhs_args+=("--expose=$dir")
+        done
+
+        cat <<EOF > "$bin_dir/fhs"
+#!/bin/bash
+exec guix shell ${fhs_args[*]@Q} ${guix_args[*]@Q} -- "\$@"
+EOF
+        chmod +x "$bin_dir/fhs"
     else
-        eval "$(guix shell --search-paths "${r[@]}" "${a[@]}")"
+        # Only eval standard shell if we actually have Guix args to pass
+        if [[ ${#guix_args[@]} -gt 0 || ${#root_args[@]} -gt 0 ]]; then
+            eval "$(guix shell --search-paths "${root_args[@]}" "${guix_args[@]}")"
+        fi
     fi
 }
