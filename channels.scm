@@ -1,10 +1,9 @@
+(use-modules (guix ci))
+
 (list (channel
         (name 'nonguix)
         (url "https://gitlab.com/nonguix/nonguix")
-        (branch "master")
-        (commit "6c0ea215e0bd089bf3b2097e5c59dd726fbbe304"))
-      (channel
-        (name 'guix)
-        (url "https://git.guix.gnu.org/guix.git")
-        (branch "master")
-        (commit "3a3533826b2c68872c7fb966b2b8bc141164ea37")))
+        (branch "master"))
+      (channel-with-substitutes-available
+       %default-guix-channel
+       "https://ci.guix.gnu.org"))
