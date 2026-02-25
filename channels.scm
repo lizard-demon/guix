@@ -1,4 +1,3 @@
-;; ~/.config/guix/channels.scm
 (list (channel
         (name 'nonguix)
         (url "https://gitlab.com/nonguix/nonguix")
