@@ -1,24 +1,17 @@
-;; To apply: guix home reconfigure home.scm
 (use-modules (gnu home)
              (gnu home services)
              (gnu home services shells)
              (guix gexp)
-             (gnu packages)
-             (gnu services))
+             (gnu packages))
 
 (home-environment
  (packages (map specification->package
-                '("direnv" "git" "htop" "curl")))
-
+                '("git" 
+                  "htop" 
+                  "curl")))
  (services
   (list
-   ;; 1. Configure Profiles
    (service home-bash-service-type
-         (home-bash-configuration
-          (bashrc (list 
-            (plain-file "direnv-hook" "eval \"$(direnv hook bash)\"")))))
-
-   ;; 2. Place the .direnvrc file in the home directory
-   (simple-service 'direnv-config
-                   home-files-service-type
-                   `((".direnvrc" ,(local-file "direnvrc")))))))
+            (home-bash-configuration
+             (aliases '(("sys" . "~/.config/guix/build.scm")
+                        ("guix-env" . "~/.config/guix/scripts/env.scm"))))))))
