@@ -14,4 +14,4 @@
    (service home-bash-service-type
             (home-bash-configuration
              (aliases '(("sys" . "~/.config/guix/build.scm")
-                        ("guix-env" . "~/.config/guix/scripts/env.scm"))))))))
+                        ("genv" . "~/.config/guix/scripts/env.scm"))))))))
