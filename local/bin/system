@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+D=$HOME/.config/guix
+for arg in "${@:-all}"; do
+    case "$arg" in
+        pull)   guix pull -C "$D/channels.scm" ;;
+        system) sudo -E guix system reconfigure "$D/system.scm" ;;
+        home)   guix home reconfigure "$D/home.scm" --allow-downgrades ;;
+        iso)    guix time-machine -C "$D/channels.scm" -- system image -t iso9660 "$D/system.scm" ;;
+        all)    "$0" pull system home ;;
+        *)      echo "Usage: $0 [pull|system|home|iso|all]" >&2; exit 1 ;;
+    esac
+done
