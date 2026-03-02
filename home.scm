@@ -13,5 +13,7 @@
   (list
    (service home-bash-service-type
             (home-bash-configuration
-             (aliases '(("sys" . "~/.config/guix/build.scm")
-                        ("genv" . "~/.config/guix/scripts/genv.scm"))))))))
+             (bashrc (list (plain-file "bashrc-path" 
+                                       "export PATH=\"$HOME/.local/bin:$PATH\"\n")))))
+   (service home-files-service-type
+            `((".local/bin" ,(local-file "local/bin" #:recursive? #t)))))))

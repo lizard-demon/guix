@@ -1,5 +1,3 @@
-;; sudo -E guix system reconfigure ~/.config/guix/system.scm
-
 (use-modules (gnu) 
              (guix) 
              (nongnu packages linux) 
@@ -53,13 +51,13 @@
                (bootloader grub-efi-bootloader) 
                (targets '("/boot/efi")) 
                (keyboard-layout %us-kb)))
-  (swap-devices (list (swap-space (target (uuid "a1dbcaa6-1468-409b-bbe7-0d609c1b692e")))))
+  (swap-devices (list (swap-space (target (file-system-label "SWAP")))))
   (file-systems (cons* (file-system 
                         (mount-point "/boot/efi") 
-                        (device (uuid "1ABC-2AFD" 'fat32)) 
+                        (device (file-system-label "EFI")) 
                         (type "vfat"))
                        (file-system 
                         (mount-point "/") 
-                        (device (uuid "30f673b6-fbc1-4474-8a01-ec89a118ebf8" 'ext4)) 
+                        (device (file-system-label "ROOT")) 
                         (type "ext4"))
                        %base-file-systems)))
