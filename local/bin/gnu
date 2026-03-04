@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+for arg in "${@:-all}"; do
+    case "$arg" in
+        pull)        guix pull -C ~/.config/guix/channels.scm ;;
+        upgrade)     guix upgrade ;;
+        reconfigure) sudo -E guix system reconfigure ~/.config/guix/system.scm ;;
+        home)        guix home reconfigure ~/.config/guix/home.scm --allow-downgrades ;;
+        iso)         guix time-machine -C ~/.config/guix/channels.scm -- system image -t iso9660 ~/.config/guix/system.scm ;;
+        clean)       guix gc --delete-generations=30d ;;
+        all)         "$0" pull upgrade reconfigure home clean ;;
+        *)           echo "Usage: $0 [pull|upgrade|reconfigure|home|iso|clean|all]" >&2; exit 1 ;;
+    esac
+done
