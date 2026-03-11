@@ -6,7 +6,7 @@
       (name 'nonguix)
       (url "https://gitlab.com/nonguix/nonguix")
       (branch "master"))
-    "https://ci.nonguix.org")
+    "https://substitutes.nonguix.org")
 
   (channel-with-substitutes-available
     %default-guix-channel
